@@ -35,9 +35,10 @@ jobs:
       - name: Show Swift version
         run: swift --version
 
-      - name: Build (release)
+      - name: Build (release, universal binary)
         id: build
         run: |
+          # Build universal binary supporting both Apple Silicon and Intel
           swift build -c release --arch arm64 --arch x86_64
         continue-on-error: true
 
@@ -53,7 +54,7 @@ jobs:
           mkdir -p "${APP_BUNDLE}/Contents/MacOS"
           mkdir -p "${APP_BUNDLE}/Contents/Resources"
 
-          cp .build/release/MacVideoEditor "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
+          cp .build/apple/Products/Release/MacVideoEditor "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
 
           # Write Info.plist
           cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF
