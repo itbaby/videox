@@ -4,7 +4,8 @@
   <img src="https://img.shields.io/badge/Swift-6.0-orange.svg" alt="Swift">
   <img src="https://img.shields.io/badge/macOS-14+-blue.svg" alt="macOS">
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License">
-  <img src="https://img.shields.io/github/actions/workflow/status/your-org/videox/ci.yml" alt="CI">
+  <img src="https://img.shields.io/github/actions/workflow/status/itbaby/videox/ci.yml?branch=main&label=CI" alt="CI">
+  <img src="https://img.shields.io/github/v/release/itbaby/videox" alt="Release">
 </p>
 
 > A modern, native macOS video editor built with Swift and SwiftUI, featuring a professional timeline, real-time preview, and seamless export capabilities.
@@ -47,7 +48,7 @@ swift build -c release
 
 ### Using the App Bundle
 
-1. Download the latest release from the [Releases](https://github.com/your-org/videox/releases) page
+1. Download the latest release from the [Releases](https://github.com/itbaby/videox/releases) page
 2. Open the `.app` bundle
 3. Launch VideoX from your Applications folder
 
