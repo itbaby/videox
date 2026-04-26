@@ -7,17 +7,29 @@ struct OverlayRenderer {
     let tracks: [TimelineTrack]
     let videoSize: CGSize
 
+    private nonisolated(unsafe) static let imageCache = NSCache<NSString, NSImage>()
+
     init(composition: AVMutableComposition, tracks: [TimelineTrack], videoSize: CGSize = CGSize(width: 1920, height: 1080)) {
         self.composition = composition
         self.tracks = tracks
         self.videoSize = videoSize
     }
 
+    private struct OverlayClip {
+        let clip: Clip
+        let sourceTrack: TrackType
+    }
+
     func buildVideoComposition() -> AVVideoComposition? {
-        // Collect overlay clips (text + image)
-        var overlayClips: [Clip] = []
+        // Collect overlay clips (text + image from overlay track)
+        var overlayClips: [OverlayClip] = []
         for track in tracks where track.type == .overlay {
-            overlayClips.append(contentsOf: track.clips)
+            overlayClips.append(contentsOf: track.clips.map { OverlayClip(clip: $0, sourceTrack: .overlay) })
+        }
+
+        // Also collect image clips from the video track (rendered as full-frame via layers)
+        for track in tracks where track.type == .video {
+            overlayClips.append(contentsOf: track.clips.filter { $0.type == .image }.map { OverlayClip(clip: $0, sourceTrack: .video) })
         }
 
         guard !overlayClips.isEmpty else { return nil }
@@ -38,7 +50,9 @@ struct OverlayRenderer {
         parentLayer.addSublayer(videoLayer)
 
         // Add overlay layers for each overlay clip
-        for clip in overlayClips {
+        for overlayClip in overlayClips {
+            let clip = overlayClip.clip
+            let isFullFrame = overlayClip.sourceTrack == .video
             let clipDuration = clip.effectiveDuration
             guard clipDuration.isNumeric else { continue }
 
@@ -64,6 +78,10 @@ struct OverlayRenderer {
                 // Animate visibility based on clip timing
                 let startSeconds = clip.startTime.seconds
                 let endSeconds = clip.endTime.seconds
+                let clipDuration = endSeconds - startSeconds
+
+                let fadeDuration = min(0.2, clipDuration * 0.25)
+                let showDuration = max(0, clipDuration - fadeDuration * 2)
 
                 let hideBefore = CABasicAnimation(keyPath: "opacity")
                 hideBefore.fromValue = 0
@@ -76,20 +94,20 @@ struct OverlayRenderer {
                 fadeIn.fromValue = 0
                 fadeIn.toValue = 1
                 fadeIn.beginTime = startSeconds
-                fadeIn.duration = 0.2
+                fadeIn.duration = fadeDuration
 
                 let show = CABasicAnimation(keyPath: "opacity")
                 show.fromValue = 1
                 show.toValue = 1
-                show.beginTime = startSeconds + 0.2
-                show.duration = (endSeconds - startSeconds) - 0.4
+                show.beginTime = startSeconds + fadeDuration
+                show.duration = showDuration
                 show.isRemovedOnCompletion = false
 
                 let fadeOut = CABasicAnimation(keyPath: "opacity")
                 fadeOut.fromValue = 1
                 fadeOut.toValue = 0
-                fadeOut.beginTime = endSeconds - 0.2
-                fadeOut.duration = 0.2
+                fadeOut.beginTime = endSeconds - fadeDuration
+                fadeOut.duration = fadeDuration
 
                 textLayer.add(hideBefore, forKey: "hideBefore")
                 textLayer.add(fadeIn, forKey: "fadeIn")
@@ -99,20 +117,55 @@ struct OverlayRenderer {
                 parentLayer.addSublayer(textLayer)
 
             case .image:
-                guard let image = NSImage(contentsOf: clip.url),
+                let cacheKey = clip.url.absoluteString as NSString
+                let image: NSImage? = {
+                    if let cached = Self.imageCache.object(forKey: cacheKey) {
+                        return cached
+                    }
+                    guard let loaded = NSImage(contentsOf: clip.url) else { return nil }
+                    Self.imageCache.setObject(loaded, forKey: cacheKey)
+                    return loaded
+                }()
+                guard let image,
                       let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
                     continue
                 }
                 let imageLayer = CALayer()
-                let logoSize = CGSize(width: videoSize.width * 0.15, height: videoSize.height * 0.15)
+                let imageSize: CGSize
+                let frameRect: CGRect
+                let targetOpacity: Float
+
+                if isFullFrame {
+                    // Video track image: fill entire frame with aspect-fit
+                    let imgAspect = CGFloat(cgImage.width) / CGFloat(cgImage.height)
+                    let videoAspect = videoSize.width / videoSize.height
+                    if imgAspect > videoAspect {
+                        let w = videoSize.width
+                        let h = w / imgAspect
+                        imageSize = CGSize(width: w, height: h)
+                        frameRect = CGRect(x: 0, y: (videoSize.height - h) / 2, width: w, height: h)
+                    } else {
+                        let h = videoSize.height
+                        let w = h * imgAspect
+                        imageSize = CGSize(width: w, height: h)
+                        frameRect = CGRect(x: (videoSize.width - w) / 2, y: 0, width: w, height: h)
+                    }
+                    targetOpacity = 1.0
+                } else {
+                    // Overlay track image: watermark at overlayX/overlayY position
+                    imageSize = CGSize(width: videoSize.width * 0.15, height: videoSize.height * 0.15)
+                    frameRect = CGRect(
+                        x: videoSize.width * clip.overlayX,
+                        y: videoSize.height * (1.0 - clip.overlayY) - imageSize.height,
+                        width: imageSize.width,
+                        height: imageSize.height
+                    )
+                    targetOpacity = 0.8
+                }
+
                 imageLayer.contents = cgImage
-                imageLayer.frame = CGRect(
-                    x: videoSize.width * clip.overlayX,
-                    y: videoSize.height * (1.0 - clip.overlayY) - logoSize.height,
-                    width: logoSize.width,
-                    height: logoSize.height
-                )
-                imageLayer.opacity = 0.8
+                imageLayer.frame = frameRect
+                imageLayer.opacity = 0
 
                 let startSeconds = clip.startTime.seconds
                 let endSeconds = clip.endTime.seconds
@@ -125,8 +178,8 @@ struct OverlayRenderer {
                 hideBefore.isRemovedOnCompletion = false
 
                 let show = CABasicAnimation(keyPath: "opacity")
-                show.fromValue = 0.8
-                show.toValue = 0.8
+                show.fromValue = targetOpacity
+                show.toValue = targetOpacity
                 show.beginTime = startSeconds
                 show.duration = endSeconds - startSeconds
                 show.isRemovedOnCompletion = false

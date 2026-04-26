@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MediaLibraryView: View {
-    @ObservedObject var viewModel: EditorViewModel
+    @EnvironmentObject private var viewModel: EditorViewModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

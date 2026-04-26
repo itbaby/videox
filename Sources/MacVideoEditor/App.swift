@@ -2,9 +2,12 @@ import SwiftUI
 
 @main
 struct MacVideoEditorApp: App {
+    @StateObject private var viewModel = EditorViewModel()
+
     var body: some Scene {
         WindowGroup {
             MainEditorView()
+                .environmentObject(viewModel)
                 .frame(minWidth: 1024, minHeight: 700)
         }
         .windowStyle(.titleBar)

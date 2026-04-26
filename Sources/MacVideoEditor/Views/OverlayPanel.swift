@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct OverlayPanel: View {
-    @ObservedObject var viewModel: EditorViewModel
+    @EnvironmentObject private var viewModel: EditorViewModel
     @State private var overlayText: String = ""
     @State private var textColor: Color = .white
     @State private var fontSize: CGFloat = 36

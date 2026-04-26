@@ -9,9 +9,12 @@ struct ClipView: View {
     let onMove: (CMTime) -> Void
     let onTrimLeft: (CMTime?) -> Void
     let onTrimRight: (CMTime?) -> Void
+    let onDragActive: (Bool) -> Void
 
     @State private var dragOffset: CGFloat = 0
     @State private var isDragging: Bool = false
+    @State private var originalTrimStart: CMTime = .zero
+    @State private var originalTrimEnd: CMTime = .zero
 
     private var clipWidth: CGFloat {
         CGFloat(clip.effectiveDuration.seconds) * pixelsPerSecond
@@ -59,8 +62,11 @@ struct ClipView: View {
                 .gesture(
                     DragGesture(minimumDistance: 1)
                         .onChanged { value in
+                            if value.translation.width == 0 {
+                                originalTrimStart = clip.trimStart
+                            }
                             let deltaSeconds = Double(value.translation.width / pixelsPerSecond)
-                            let newTrim = CMTimeAdd(clip.trimStart, CMTime(seconds: deltaSeconds, preferredTimescale: 600))
+                            let newTrim = CMTimeAdd(originalTrimStart, CMTime(seconds: deltaSeconds, preferredTimescale: 600))
                             if newTrim >= .zero && newTrim < clip.trimEnd {
                                 onTrimLeft(newTrim)
                             }
@@ -77,8 +83,11 @@ struct ClipView: View {
                     .gesture(
                         DragGesture(minimumDistance: 1)
                             .onChanged { value in
+                                if value.translation.width == 0 {
+                                    originalTrimEnd = clip.trimEnd
+                                }
                                 let deltaSeconds = Double(value.translation.width / pixelsPerSecond)
-                                let newTrim = CMTimeAdd(clip.trimEnd, CMTime(seconds: deltaSeconds, preferredTimescale: 600))
+                                let newTrim = CMTimeAdd(originalTrimEnd, CMTime(seconds: deltaSeconds, preferredTimescale: 600))
                                 if newTrim > clip.trimStart && newTrim <= clip.duration {
                                     onTrimRight(newTrim)
                                 }
@@ -91,7 +100,10 @@ struct ClipView: View {
         .gesture(
             DragGesture(minimumDistance: 5)
                 .onChanged { value in
-                    isDragging = true
+                    if !isDragging {
+                        isDragging = true
+                        onDragActive(true)
+                    }
                     dragOffset = value.translation.width
                 }
                 .onEnded { value in
@@ -100,6 +112,7 @@ struct ClipView: View {
                     onMove(CMTime(seconds: max(0, newStart.seconds), preferredTimescale: 600))
                     isDragging = false
                     dragOffset = 0
+                    onDragActive(false)
                 }
         )
         .onTapGesture { onSelect() }

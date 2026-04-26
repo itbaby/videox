@@ -10,20 +10,20 @@ class EditorViewModel: ObservableObject {
         TimelineTrack(type: .audio),
         TimelineTrack(type: .overlay)
     ]
-    @Published var playheadPosition: CMTime = .zero
-    @Published var isPlaying: Bool = false
     @Published var selectedClipId: UUID?
     @Published var importedMedia: [ImportedMedia] = []
     @Published var composition: AVMutableComposition?
     @Published var videoComposition: AVVideoComposition?
     @Published var isExporting: Bool = false
     @Published var exportProgress: Double = 0
+    @Published var isDraggingClip: Bool = false
+    @Published var errorMessage: String?
 
     // MARK: - Services
+    let playback = PlaybackController()
     let thumbnailGenerator = ThumbnailGenerator()
     let exportService = ExportService()
     private var cancellables = Set<AnyCancellable>()
-    var player: AVPlayer?
 
     // MARK: - Computed
     var totalDuration: CMTime {
@@ -62,37 +62,24 @@ class EditorViewModel: ObservableObject {
             .assign(to: &$isExporting)
     }
 
-    // MARK: - Player
+    // MARK: - Player (delegated to PlaybackController)
     func setupPlayer() -> AVPlayer {
         rebuildComposition()
-        let player = AVPlayer()
-        self.player = player
-        updatePlayerItem()
+        let player = playback.setupPlayer()
+        playback.updatePlayerItem(composition: composition, videoComposition: videoComposition)
         return player
     }
 
     func updatePlayerItem() {
-        guard let composition = composition else { return }
-        let item = AVPlayerItem(asset: composition)
-        if let vc = videoComposition {
-            item.videoComposition = vc
-        }
-        player?.replaceCurrentItem(with: item)
+        playback.updatePlayerItem(composition: composition, videoComposition: videoComposition)
     }
 
     func togglePlayback() {
-        if isPlaying {
-            player?.pause()
-            isPlaying = false
-        } else {
-            player?.play()
-            isPlaying = true
-        }
+        playback.togglePlayback()
     }
 
     func seek(to time: CMTime) {
-        playheadPosition = time
-        player?.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+        playback.seek(to: time)
     }
 
     // MARK: - Media Import
@@ -181,8 +168,10 @@ class EditorViewModel: ObservableObject {
             for j in tracks[i].clips.indices {
                 if tracks[i].clips[j].id == clipId {
                     tracks[i].clips[j].startTime = newStartTime
-                    rebuildComposition()
-                    updatePlayerItem()
+                    if !isDraggingClip {
+                        rebuildComposition()
+                        updatePlayerItem()
+                    }
                     return
                 }
             }
@@ -195,8 +184,10 @@ class EditorViewModel: ObservableObject {
                 if tracks[i].clips[j].id == clipId {
                     if let ts = trimStart { tracks[i].clips[j].trimStart = ts }
                     if let te = trimEnd { tracks[i].clips[j].trimEnd = te }
-                    rebuildComposition()
-                    updatePlayerItem()
+                    if !isDraggingClip {
+                        rebuildComposition()
+                        updatePlayerItem()
+                    }
                     return
                 }
             }
@@ -249,12 +240,19 @@ class EditorViewModel: ObservableObject {
         updatePlayerItem()
     }
 
+    // Called when a drag gesture ends to flush pending composition rebuild
+    func endDrag() {
+        isDraggingClip = false
+        rebuildComposition()
+        updatePlayerItem()
+    }
+
     // MARK: - Overlay Operations
     func addTextOverlay(text: String, color: String = "#FFFFFF", fontSize: CGFloat = 36) {
         let clip = Clip(
             url: URL(fileURLWithPath: ""),
             type: .text,
-            startTime: playheadPosition,
+            startTime: playback.playheadPosition,
             duration: CMTime(seconds: 5, preferredTimescale: 600),
             content: text,
             textColor: color,
@@ -273,7 +271,7 @@ class EditorViewModel: ObservableObject {
         let clip = Clip(
             url: url,
             type: .image,
-            startTime: playheadPosition,
+            startTime: playback.playheadPosition,
             duration: duration
         )
 
@@ -287,7 +285,18 @@ class EditorViewModel: ObservableObject {
 
     // MARK: - Export
     func exportVideo() async {
-        rebuildComposition()
+        // Rebuild synchronously for export — we need the composition before proceeding
+        let builder = CompositionBuilder(tracks: tracks)
+        do {
+            let newComposition = try await builder.build()
+            self.composition = newComposition
+            let renderer = OverlayRenderer(composition: newComposition, tracks: tracks)
+            self.videoComposition = renderer.buildVideoComposition()
+        } catch {
+            self.errorMessage = "Composition build error: \(error.localizedDescription)"
+            return
+        }
+
         guard let composition = composition else { return }
 
         guard let outputURL = await ExportService.showSavePanel() else { return }
@@ -302,12 +311,15 @@ class EditorViewModel: ObservableObject {
     // MARK: - Composition
     func rebuildComposition() {
         let builder = CompositionBuilder(tracks: tracks)
-        do {
-            composition = try builder.build()
-            let renderer = OverlayRenderer(composition: composition!, tracks: tracks)
-            videoComposition = renderer.buildVideoComposition()
-        } catch {
-            print("Composition build error: \(error)")
+        Task {
+            do {
+                let newComposition = try await builder.build()
+                self.composition = newComposition
+                let renderer = OverlayRenderer(composition: newComposition, tracks: tracks)
+                self.videoComposition = renderer.buildVideoComposition()
+            } catch {
+                self.errorMessage = "Composition build error: \(error.localizedDescription)"
+            }
         }
     }
 }

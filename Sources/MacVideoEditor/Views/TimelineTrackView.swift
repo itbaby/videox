@@ -9,6 +9,7 @@ struct TimelineTrackView: View {
     let onMoveClip: (UUID, CMTime) -> Void
     let onRemoveClip: (UUID) -> Void
     let onTrimClip: (UUID, CMTime?, CMTime?) -> Void
+    let onDragActive: (Bool) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
@@ -39,7 +40,8 @@ struct TimelineTrackView: View {
                         onSelect: { onSelectClip(clip.id) },
                         onMove: { newStart in onMoveClip(clip.id, newStart) },
                         onTrimLeft: { newTrimStart in onTrimClip(clip.id, newTrimStart, nil) },
-                        onTrimRight: { newTrimEnd in onTrimClip(clip.id, nil, newTrimEnd) }
+                        onTrimRight: { newTrimEnd in onTrimClip(clip.id, nil, newTrimEnd) },
+                        onDragActive: onDragActive
                     )
                     .offset(x: CGFloat(clip.startTime.seconds) * pixelsPerSecond)
                 }

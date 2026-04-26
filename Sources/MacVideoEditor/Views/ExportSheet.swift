@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ExportSheet: View {
-    @ObservedObject var viewModel: EditorViewModel
+    @EnvironmentObject private var viewModel: EditorViewModel
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

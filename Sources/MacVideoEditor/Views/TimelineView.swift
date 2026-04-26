@@ -2,7 +2,7 @@ import SwiftUI
 import AVFoundation
 
 struct TimelineView: View {
-    @ObservedObject var viewModel: EditorViewModel
+    @EnvironmentObject private var viewModel: EditorViewModel
     @State private var scrollOffset: CGFloat = 0
 
     let pixelsPerSecond: CGFloat = 80
@@ -13,7 +13,7 @@ struct TimelineView: View {
             TimelineRuler(
                 totalDuration: viewModel.totalDuration,
                 pixelsPerSecond: pixelsPerSecond,
-                playheadPosition: viewModel.playheadPosition,
+                playheadPosition: viewModel.playback.playheadPosition,
                 onSeek: { time in viewModel.seek(to: time) }
             )
 
@@ -30,7 +30,14 @@ struct TimelineView: View {
                             onSelectClip: { id in viewModel.selectedClipId = id },
                             onMoveClip: { id, newStart in viewModel.moveClip(id, to: newStart) },
                             onRemoveClip: { id in viewModel.removeClip(id) },
-                            onTrimClip: { id, start, end in viewModel.trimClip(id, trimStart: start, trimEnd: end) }
+                            onTrimClip: { id, start, end in viewModel.trimClip(id, trimStart: start, trimEnd: end) },
+                            onDragActive: { active in
+                                if active {
+                                    viewModel.isDraggingClip = true
+                                } else {
+                                    viewModel.endDrag()
+                                }
+                            }
                         )
                     }
                 }
@@ -41,7 +48,7 @@ struct TimelineView: View {
 
             // Toolbar
             HStack(spacing: 12) {
-                Button(action: { viewModel.splitClip(at: viewModel.playheadPosition) }) {
+                Button(action: { viewModel.splitClip(at: viewModel.playback.playheadPosition) }) {
                     Label("Split", systemImage: "scissors")
                         .font(.caption)
                 }

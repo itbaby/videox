@@ -9,7 +9,7 @@ struct CompositionBuilder {
         self.videoSize = videoSize
     }
 
-    func build() throws -> AVMutableComposition {
+    func build() async throws -> AVMutableComposition {
         let composition = AVMutableComposition()
 
         var videoTrack: AVMutableCompositionTrack?
@@ -41,13 +41,13 @@ struct CompositionBuilder {
                     let timeRange = CMTimeRange(start: clip.trimStart, duration: effectiveDuration)
 
                     if let vTrack = videoTrack {
-                        let assetTracks = asset.tracks(withMediaType: .video)
+                        let assetTracks = try await asset.loadTracks(withMediaType: .video)
                         if let assetTrack = assetTracks.first {
                             try vTrack.insertTimeRange(timeRange, of: assetTrack, at: clip.startTime)
                         }
                     }
                     if let aTrack = audioTrack {
-                        let assetTracks = asset.tracks(withMediaType: .audio)
+                        let assetTracks = try await asset.loadTracks(withMediaType: .audio)
                         if let assetTrack = assetTracks.first {
                             try aTrack.insertTimeRange(timeRange, of: assetTrack, at: clip.startTime)
                         }
@@ -63,7 +63,7 @@ struct CompositionBuilder {
                     let asset = AVAsset(url: clip.url)
                     let timeRange = CMTimeRange(start: clip.trimStart, duration: effectiveDuration)
                     if let aTrack = audioTrack {
-                        let assetTracks = asset.tracks(withMediaType: .audio)
+                        let assetTracks = try await asset.loadTracks(withMediaType: .audio)
                         if let assetTrack = assetTracks.first {
                             try aTrack.insertTimeRange(timeRange, of: assetTrack, at: clip.startTime)
                         }

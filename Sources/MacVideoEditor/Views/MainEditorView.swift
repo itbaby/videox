@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MainEditorView: View {
-    @StateObject private var viewModel = EditorViewModel()
+    @EnvironmentObject private var viewModel: EditorViewModel
     @State private var showingExport = false
 
     var body: some View {
@@ -16,7 +16,7 @@ struct MainEditorView: View {
                 Divider()
                     .frame(height: 20)
 
-                Button(action: { viewModel.splitClip(at: viewModel.playheadPosition) }) {
+                Button(action: { viewModel.splitClip(at: viewModel.playback.playheadPosition) }) {
                     Label("Split", systemImage: "scissors")
                 }
                 .controlSize(.regular)
@@ -36,8 +36,8 @@ struct MainEditorView: View {
 
                 Button(action: { viewModel.togglePlayback() }) {
                     Label(
-                        viewModel.isPlaying ? "Pause" : "Play",
-                        systemImage: viewModel.isPlaying ? "pause.fill" : "play.fill"
+                        viewModel.playback.isPlaying ? "Pause" : "Play",
+                        systemImage: viewModel.playback.isPlaying ? "pause.fill" : "play.fill"
                     )
                 }
                 .controlSize(.regular)
@@ -61,16 +61,16 @@ struct MainEditorView: View {
             HSplitView {
                 // Left sidebar
                 VStack(spacing: 8) {
-                    MediaLibraryView(viewModel: viewModel)
-                    OverlayPanel(viewModel: viewModel)
+                    MediaLibraryView()
+                    OverlayPanel()
                 }
                 .frame(minWidth: 220, maxWidth: 280)
 
                 // Center - Preview
                 VStack(spacing: 0) {
-                    PreviewView(viewModel: viewModel)
+                    PreviewView()
 
-                    PlaybackControls(viewModel: viewModel)
+                    PlaybackControls()
                         .background(Color(nsColor: .controlBackgroundColor))
                 }
                 .frame(minWidth: 400)
@@ -80,11 +80,19 @@ struct MainEditorView: View {
             Divider()
 
             // Bottom - Timeline
-            TimelineView(viewModel: viewModel)
+            TimelineView()
                 .frame(height: 200)
         }
         .sheet(isPresented: $showingExport) {
-            ExportSheet(viewModel: viewModel)
+            ExportSheet()
+        }
+        .alert("Error", isPresented: .init(
+            get: { viewModel.errorMessage != nil },
+            set: { if !$0 { viewModel.errorMessage = nil } }
+        )) {
+            Button("OK") { viewModel.errorMessage = nil }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
         }
     }
 }

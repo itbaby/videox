@@ -34,6 +34,11 @@ actor ThumbnailGenerator {
     }
 
     func singleThumbnail(for url: URL, at time: CMTime = .zero) async -> NSImage? {
+        let key = "\(url.absoluteString)-\(time.seconds)"
+        if let cached = cache[key] {
+            return cached
+        }
+
         let asset = AVAsset(url: url)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
@@ -41,7 +46,9 @@ actor ThumbnailGenerator {
 
         do {
             let cgImage = try generator.copyCGImage(at: time, actualTime: nil)
-            return NSImage(cgImage: cgImage, size: CGSize(width: 120, height: 68))
+            let image = NSImage(cgImage: cgImage, size: CGSize(width: 120, height: 68))
+            cache[key] = image
+            return image
         } catch {
             return nil
         }

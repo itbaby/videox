@@ -3,7 +3,7 @@ import AVKit
 import Combine
 
 struct PreviewView: NSViewRepresentable {
-    @ObservedObject var viewModel: EditorViewModel
+    @EnvironmentObject private var viewModel: EditorViewModel
 
     func makeNSView(context: Context) -> AVPlayerView {
         let playerView = AVPlayerView()
@@ -14,8 +14,8 @@ struct PreviewView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: AVPlayerView, context: Context) {
-        if nsView.player !== viewModel.player {
-            nsView.player = viewModel.player
+        if nsView.player !== viewModel.playback.player {
+            nsView.player = viewModel.playback.player
         }
     }
 }
@@ -23,7 +23,7 @@ struct PreviewView: NSViewRepresentable {
 // MARK: - Transport Controls
 
 struct PlaybackControls: View {
-    @ObservedObject var viewModel: EditorViewModel
+    @EnvironmentObject private var viewModel: EditorViewModel
 
     var body: some View {
         HStack(spacing: 16) {
@@ -34,7 +34,7 @@ struct PlaybackControls: View {
             .buttonStyle(.plain)
 
             Button(action: { viewModel.togglePlayback() }) {
-                Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
+                Image(systemName: viewModel.playback.isPlaying ? "pause.fill" : "play.fill")
                     .font(.title)
             }
             .buttonStyle(.plain)
@@ -47,7 +47,7 @@ struct PlaybackControls: View {
 
             Spacer()
 
-            Text(viewModel.playheadPosition.displayString)
+            Text(viewModel.playback.playheadPosition.displayString)
                 .font(.system(.body, design: .monospaced))
                 .foregroundStyle(.secondary)
 
