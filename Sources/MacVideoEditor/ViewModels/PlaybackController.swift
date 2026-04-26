@@ -60,5 +60,9 @@ class PlaybackController: ObservableObject {
         }
     }
 
-    nonisolated deinit {}
+    deinit {
+        if let token = timeObserverToken, let player = player {
+            player.removeTimeObserver(token)
+        }
+    }
 }
